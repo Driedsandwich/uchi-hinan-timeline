@@ -3,15 +3,14 @@ import { z } from 'zod';
 import { pointSchema, hazardIds, type Point, type Hazard, type Shelter, type ShelterResult } from '../src/core/schema';
 import { classifyPixel,hazardUrl,layers,tilePixel } from '../src/core/hazards';
 import { selectShelters } from '../src/core/rules';
+import {discardBody, readLimitedBody} from './response-body';
 export type Fetcher=typeof fetch;
-export async function boundedFetch(url:string,fetcher:Fetcher=fetch,cap=4_000_000){
- const r=await fetcher(url,{signal:AbortSignal.timeout(9000),headers:{Accept:'application/json,image/png'}});
- if(!r.ok)throw new Error(`HTTP ${r.status}`);
- if(Number(r.headers.get('content-length'))>cap)throw new Error('応答が大きすぎます');
- const reader=r.body?.getReader();if(!reader)throw new Error('応答が空です');
- let size=0;const chunks:Uint8Array[]=[];
- try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>cap)throw new Error('応答が大きすぎます');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
- return Buffer.concat(chunks);
+export async function boundedFetch(
+ url:string, fetcher:Fetcher=fetch, cap=4_000_000, signal=AbortSignal.timeout(9000), charge?:(bytes:number)=>void
+){
+ const r=await fetcher(url,{signal,redirect:'error',headers:{Accept:'application/json,image/png'}});
+ if(!r.ok){discardBody(r);throw new Error(`HTTP ${r.status}`);}
+ return readLimitedBody(r,cap,signal,charge);
 }
 export async function geocode(address:string,fetcher:Fetcher=fetch):Promise<Point[]>{
  const raw=JSON.parse((await boundedFetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`,fetcher)).toString());
@@ -41,10 +40,21 @@ export function parseShelters(raw:unknown,source:string):Shelter[]{
   return [{name:p.name.slice(0,160),address:(p.address||'').slice(0,200),remarks:(p.remarks||'').slice(0,500),lon:g.coordinates[0],lat:g.coordinates[1],disasters:[1,2,3,4,5,6,7,8].filter(n=>p[`disaster${n}`]===1),distanceM:0,source}];
  });
 }
-export async function sheltersAt(p:Point,required:number[],fetcher:Fetcher=fetch):Promise<ShelterResult>{
+export function shelterFetchBudget(){
+ return {signal:AbortSignal.timeout(6000),remaining:3_000_000};
+}
+export async function sheltersAt(p:Point,required:number[],fetcher:Fetcher=fetch,budget=shelterFetchBudget()):Promise<ShelterResult>{
  const t=tilePixel(p.lon,p.lat,10),sources:string[]=[];const type=String(required[0]??1).padStart(2,'0');
  // 隣接8枚まで。境界の近くでも隣のタイルの候補を落とさない。
  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)sources.push(`https://cyberjapandata.gsi.go.jp/xyz/skhb${type}/10/${t.x+dx}/${t.y+dy}.geojson`);
- const result=await Promise.allSettled(sources.map(async url=>parseShelters(JSON.parse((await boundedFetch(url,fetcher)).toString()),url)));
+ const charge=(bytes:number)=>{
+  const remaining=budget.remaining;
+  budget.remaining=Math.max(0,remaining-bytes);
+  if(bytes>remaining)throw new Error('避難場所の応答が合計上限を超えました');
+ };
+ const result=await Promise.allSettled(sources.map(async url=>{
+  const data=await boundedFetch(url,fetcher,750_000,budget.signal,charge);
+  return parseShelters(JSON.parse(data.toString()),url);
+ }));
  return {candidates:selectShelters(result.flatMap(r=>r.status==='fulfilled'?r.value:[]),p,required),required,sources,failed:result.filter(r=>r.status==='rejected').length,total:sources.length,checkedAt:new Date().toISOString()};
 }

@@ -24,8 +24,8 @@ export function selectShelters(all:Shelter[],point:Point,required:number[],max=1
  const seen=new Set<string>();return all.filter(s=>{const k=`${s.name}:${s.lat}:${s.lon}`;if(seen.has(k))return false;seen.add(k);return required.every(n=>s.disasters.includes(n));}).map(s=>({...s,distanceM:Math.round(distanceM(point,s))})).filter(s=>s.distanceM<=max).sort((a,b)=>a.distanceM-b.distanceM||a.name.localeCompare(b.name)).slice(0,3);
 }
 export function estimate(family:Family,distance:number|null,ready:number):Estimate[]{return family.people.filter(p=>p.residence!=='別居').map(p=>{
- const speed=p.mobility==='自力歩行'?(p.ageBand==='高齢'||p.ageBand==='子ども'?0.5:1):p.mobility==='杖・歩行器'?0.5:null;
- return {name:p.name,speed,minutes:distance===null||speed===null?null:Math.ceil(distance*1.5/speed/60)+ready,reason:speed===null?'歩行や支援の条件が不明なため計算しません':distance===null?'避難先が未確定のため計算しません':'公的資料の歩行速度を参考にした仮の見積もり。道のりは直線×1.5、準備時間を加算。'};
+ const speed=p.mobility==='杖・歩行器'?0.5:p.mobility==='自力歩行'&&p.ageBand!=='不明'?(p.ageBand==='成人'?1:0.5):null;
+ return {name:p.name,speed,minutes:distance===null||speed===null?null:Math.ceil(distance*1.5/speed/60)+ready,reason:speed===null?'年代・歩行や支援の条件を確認するまで計算しません':distance===null?'避難先が未確定のため計算しません':'公的資料の歩行速度を参考にした仮の見積もり。道のりは直線×1.5、準備時間を加算。'};
 });}
 export function makeRows(f:Family,c:Conditions,d:Decision,s:Shelter|undefined):Row[]{
  const residents=f.people.filter(p=>p.residence!=='別居'),names=residents.map(p=>p.name).join('・')||'家族';

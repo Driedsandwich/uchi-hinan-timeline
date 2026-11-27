@@ -2,7 +2,7 @@ import type {IncomingMessage,ServerResponse} from 'node:http';
 import {z} from 'zod';
 import {familySchema,pointSchema,conditionsSchema} from '../src/core/schema';
 import {geocode} from './public-data';
-import {CallBudget,createProvider} from './providers';
+import {AiCapacityError,CallBudget,createProvider} from './providers';
 import {buildPlan} from './pipeline';
 import {ipTicket,rateTicket,makeCreation,consumeCreation} from './security';
 const input=z.discriminatedUnion('action',[
@@ -27,14 +27,17 @@ export async function handler(req:Request,res:ServerResponse){
  if(real&&(!process.env.RATE_LIMIT_SECRET||secret.length<32))return reply(503,{error:'サーバーの回数制限の設定が必要です'});
  const rate=rateTicket(req.headers.cookie,secret,Math.min(60,Math.max(3,Number(process.env.RATE_LIMIT_MAX)||15)));
  res.setHeader('Set-Cookie',rate.cookie+(process.env.VERCEL?'; Secure':''));
- const ip=process.env.VERCEL?String(req.headers['x-vercel-forwarded-for']||req.headers['x-forwarded-for']||'unknown').split(',')[0]:req.socket.remoteAddress||'local';
+ const forwarded=process.env.VERCEL?req.headers['x-forwarded-for']||req.headers['x-vercel-forwarded-for']:undefined;
+ const ip=String(forwarded||'').split(',')[0].trim()||req.socket.remoteAddress||'unknown';
  if(!rate.allowed||!ipTicket(ip,secret,Math.min(1000,Math.max(10,Number(process.env.IP_RATE_MAX)||120)))){res.setHeader('Retry-After','60');return reply(429,{error:'短い間に何度も作成されました。少し待ってお試しください。'});}
  let v:z.infer<typeof input>;
  try{v=input.parse(await readBody(req));}catch{return reply(400,{error:'入力の長さや形式を確認してください。'});}
  try{
   if(v.action==='geocode')return reply(200,{points:await geocode(v.address)});
-  if(v.action==='extract'){const provider=createProvider(),budget=new CallBudget();const family=await provider.extract(v.text,budget);return reply(200,{family,token:makeCreation(budget.used,secret),provider:provider.name,aiCalls:budget.used});}
-  let used:number;try{used=consumeCreation(v.token,secret);}catch{return reply(409,{error:'作成の期限切れか、処理済みです。家族の読み取りからやり直してください。'});}
+  if(v.action==='extract'){const provider=createProvider(),budget=new CallBudget();const family=await provider.extract(v.text,budget);return reply(200,{family,token:makeCreation(budget.used,secret,ip),provider:provider.name,aiCalls:budget.used});}
+  let used:number;try{used=consumeCreation(v.token,secret,ip);}catch{return reply(409,{error:'作成の期限切れか、処理済みです。家族の読み取りからやり直してください。'});}
   return reply(200,await buildPlan(v.point,v.family,v.conditions,used));
- }catch{return reply(502,{error:v.action==='geocode'?'国土地理院の住所検索から情報を取れませんでした。住所を短くするか、時間をおいてお試しください。':'読み取り・作成を完了できませんでした。家族の読み取りからやり直してください。'});}
+ }catch(error){
+  if(error instanceof AiCapacityError){res.setHeader('Retry-After',String(error.retryAfter));return reply(429,{error:'AIの利用が混み合っています。少し待ってお試しください。'});}
+  return reply(502,{error:v.action==='geocode'?'国土地理院の住所検索から情報を取れませんでした。住所を短くするか、時間をおいてお試しください。':'読み取り・作成を完了できませんでした。家族の読み取りからやり直してください。'});}
 }

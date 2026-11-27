@@ -2,14 +2,15 @@ import type {Family,Point,Conditions,Plan} from '../src/core/schema';
 import {decide,estimate,makeRows} from '../src/core/rules';
 import {layers} from '../src/core/hazards';
 import {templateWording} from '../src/core/wording';
-import {hazardsAt,sheltersAt} from './public-data';
+import {hazardsAt,shelterFetchBudget,sheltersAt} from './public-data';
 import {CallBudget,createProvider} from './providers';
 export async function buildPlan(point:Point,family:Family,conditions:Conditions,used=0,env=process.env,fetcher:typeof fetch=fetch):Promise<Plan>{
  const provider=createProvider(env,fetcher),budget=new CallBudget(used);
  const hazards=await hazardsAt(point,fetcher);
  // 雨の計画では津波を混ぜない。津波の避難先は別枠で照合する。
- const required=[...new Set(hazards.filter(h=>h.status==='colored'&&h.id!=='tsunami').map(h=>layers[h.id].disaster))];
- const [shelters,tsunamiShelters]=await Promise.all([sheltersAt(point,required.length?required:[1],fetcher),hazards.some(h=>h.id==='tsunami'&&h.status==='colored')?sheltersAt(point,[5],fetcher):Promise.resolve(undefined)]);
+ const required=[...new Set(hazards.filter(h=>h.id!=='tsunami'&&h.status!=='uncolored').map(h=>layers[h.id].disaster))];
+ const shelterBudget=shelterFetchBudget();
+ const [shelters,tsunamiShelters]=await Promise.all([sheltersAt(point,required.length?required:[1],fetcher,shelterBudget),hazards.some(h=>h.id==='tsunami'&&h.status==='colored')?sheltersAt(point,[5],fetcher,shelterBudget):Promise.resolve(undefined)]);
  const decision=decide(hazards,conditions),rows=makeRows(family,conditions,decision,shelters.candidates[0]);
  const ai=await provider.word(rows,budget),wording=ai?'verified-ai':'template';
  const estimates=estimate(family,decision.kind==='indoor'?null:shelters.candidates[0]?.distanceM??null,conditions.readyMinutes);
