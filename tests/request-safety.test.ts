@@ -7,21 +7,21 @@ import {consumeCreation, ipTicket, makeCreation} from '../server/security';
 const secret = 'fixture-signing-secret';
 const ip = '192.0.2.11';
 
-it('作成の札は発行した接続からの作成に使える', () => {
+it('作成の札は回線が替わっても期限内なら1回だけ使える', () => {
   const token = makeCreation(1, secret, ip);
-  expect(() => consumeCreation(token, secret, '192.0.2.12')).toThrow();
-  expect(consumeCreation(token, secret, ip)).toBe(1);
+  expect(consumeCreation(token, secret, '192.0.2.12')).toBe(1);
+  expect(() => consumeCreation(token, secret, ip)).toThrow();
 });
 
-it('作成の札は発行から10分間有効にする', () => {
+it('作成の札は発行から30分間有効にする', () => {
   vi.useFakeTimers({toFake: ['Date']});
   try {
     vi.setSystemTime(1_200_000);
     const valid = makeCreation(1, secret, ip);
     const expired = makeCreation(1, secret, ip);
-    vi.setSystemTime(1_799_999);
+    vi.setSystemTime(2_999_999);
     expect(consumeCreation(valid, secret, ip)).toBe(1);
-    vi.setSystemTime(1_800_000);
+    vi.setSystemTime(3_000_000);
     expect(() => consumeCreation(expired, secret, ip)).toThrow();
   } finally {
     vi.useRealTimers();
