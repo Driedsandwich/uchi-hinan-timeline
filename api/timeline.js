@@ -22126,6 +22126,7 @@ function groundFamilyAttributes(person, people, text) {
 // server/security.ts
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 var tenMinutes = 6e5;
+var creationLifetime = 18e5;
 function ipHash(ip, secret) {
   return createHmac("sha256", secret).update(ip).digest("hex");
 }
@@ -22173,14 +22174,14 @@ function takePaidAiSlot(now = Date.now()) {
   paidAiWindow.used++;
   return 0;
 }
-function makeCreation(used, secret, ip) {
-  return pack({ id: randomUUID(), used, expires: Date.now() + tenMinutes, ipHash: ipHash(ip, secret) }, secret);
+function makeCreation(used, secret, _ip) {
+  return pack({ id: randomUUID(), used, expires: Date.now() + creationLifetime }, secret);
 }
 var spent = /* @__PURE__ */ new Map();
-function consumeCreation(token, secret, ip) {
+function consumeCreation(token, secret, _ip) {
   const now = Date.now();
   const v = unpack(token, secret);
-  if (typeof v.id !== "string" || !Number.isInteger(v.used) || v.used < 0 || v.used > 2 || !Number.isFinite(v.expires) || v.expires <= now || v.ipHash !== ipHash(ip, secret)) throw new Error("\u671F\u9650\u304C\u5207\u308C\u307E\u3057\u305F\u3002\u5BB6\u65CF\u306E\u8AAD\u307F\u53D6\u308A\u304B\u3089\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
+  if (typeof v.id !== "string" || !Number.isInteger(v.used) || v.used < 0 || v.used > 2 || !Number.isFinite(v.expires) || v.expires <= now) throw new Error("\u671F\u9650\u304C\u5207\u308C\u307E\u3057\u305F\u3002\u5BB6\u65CF\u306E\u8AAD\u307F\u53D6\u308A\u304B\u3089\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
   for (const [k, exp] of spent) if (exp <= now) spent.delete(k);
   if (spent.has(v.id) || spent.size > 5e3) throw new Error("\u3053\u306E\u4F5C\u6210\u306F\u51E6\u7406\u6E08\u307F\u3067\u3059\u3002\u5BB6\u65CF\u306E\u8AAD\u307F\u53D6\u308A\u304B\u3089\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
   spent.set(v.id, v.expires);
