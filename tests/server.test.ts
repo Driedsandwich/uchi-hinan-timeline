@@ -20,7 +20,7 @@ describe('AI呼び出しの予算と検査',()=>{
 });
 describe('回数制限と署名',()=>{
  it('改変したtokenは拒否',()=>{const t=pack({used:2},'secret');expect(unpack(t,'secret')).toEqual({used:2});expect(()=>unpack(t+'x','secret')).toThrow();});
- it('作成トークンの再使用は同じ実体で拒否',()=>{const t=makeCreation(1,'secret');expect(consumeCreation(t,'secret')).toBe(1);expect(()=>consumeCreation(t,'secret')).toThrow();});
+ it('作成トークンの再使用は同じ実体で拒否',()=>{const t=makeCreation(1,'secret','test-ip');expect(consumeCreation(t,'secret','test-ip')).toBe(1);expect(()=>consumeCreation(t,'secret','test-ip')).toThrow();});
  it('cookieの上限',()=>{const a=rateTicket(undefined,'s',1,123000);expect(a.allowed).toBe(true);expect(rateTicket(a.cookie,'s',1,123000).allowed).toBe(false);expect(rateTicket(a.cookie,'s',1,180000).allowed).toBe(true);});
  it('cookieなしでもIP制限',()=>{expect(ipTicket('test-ip','s',1,100000)).toBe(true);expect(ipTicket('test-ip','s',1,100000)).toBe(false);});
 });
