@@ -5,6 +5,7 @@ import {boundedFetch, sheltersAt} from '../server/public-data';
 import {layers, tilePixel} from '../src/core/hazards';
 import {mockExtract} from '../src/core/mock';
 import {defaultConditions} from '../src/core/schema';
+import {wordingOptions} from '../src/core/wording';
 
 const point = {lat: 35.7, lon: 139.8, label: '試験点'};
 const {px, py} = tilePixel(point.lon, point.lat);
@@ -111,4 +112,33 @@ it('公的データの取得先が転送を返したら取得失敗にする', a
   const fetcher = vi.fn(async (_input: Parameters<typeof fetch>[0], _init?: RequestInit) => new Response(null, {status: 302}));
   await expect(boundedFetch('https://msearch.gsi.go.jp/test', fetcher)).rejects.toThrow();
   expect(fetcher.mock.calls[0][1]?.redirect).toBe('error');
+});
+
+it('文章を整えるAIには修正を反映した候補文だけを渡す', async () => {
+  const editedFamily = {people: [{...family.people[0], name: '修正した呼び名', needs: ['試験薬']}], questions: []};
+  const conditions = {...defaultConditions, supporter: '試験の支援者'};
+  const env = {AI_PROVIDER: 'openai', AI_API_KEY: 'fixture', AI_MODEL: 'fixture', AI_BASE_URL: 'https://test.invalid'};
+  let options: ReturnType<typeof wordingOptions> = [];
+  const plan = await buildPlan(point, editedFamily, conditions, 1, env, async (input, init) => {
+    const url = String(input);
+    if (url.startsWith('https://test.invalid/')) {
+      options = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
+      const selection = options.map(option => ({id: option.id, text: option.texts[1]}));
+      const content = JSON.stringify({line: selection, print: selection});
+      return Response.json({choices: [{message: {content}}]});
+    }
+    if (url.endsWith('.geojson')) {
+      const feature = shelter('試験の避難所', point.lat, [1]);
+      return collection([{...feature, properties: {...feature.properties, remarks: '試験の利用条件'}} as typeof feature]);
+    }
+    return new Response(null, {status: 404});
+  });
+  expect(plan.wording).toBe('verified-ai');
+  expect(plan.aiCalls).toBe(2);
+  expect(options).toEqual(wordingOptions(plan.rows));
+  expect(options[1].texts[0]).toContain('修正した呼び名・試験の支援者');
+  expect(options[1].texts[0]).toContain('試験薬');
+  expect(options[1].texts[0]).toContain('試験の避難所');
+  expect(options[1].texts[0]).toContain('試験の利用条件');
+  expect(plan.lineText).toContain(options[1].texts[1]);
 });

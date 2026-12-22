@@ -67,6 +67,7 @@ export default function App(){
  <FamilyReview family={family} onChange={f=>{setFamily(f);setReviewed(false);}} conditions={conditions} onConditions={setConditions}/>
  </>}
  <label className="check"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>家族の読み取りを確認しました。不明な項目は確認が必要だと理解しました。</label>
+ {!demo&&provider==='openai'&&<p className="privacy">修正後の内容から作った候補文を、文章を整えるために AI サービスへ送ることがあります。候補文には家族の呼び名、支援が必要な人と支援者、薬などの持ち物、避難所の名前・利用条件や屋内の居室が含まれます。</p>}
  {!demo&&<CostNotice/>}
  <p className="next-help" role="status">{!confirmed&&!reviewed?'場所と家族の2か所にチェックを付けてください。':!confirmed?'場所の確認にチェックを付けてください。':!reviewed?'家族の確認にチェックを付けてください。':'確認できました。次は危険と避難先を見ます。'}</p>
  <div className="toolbar"><button className="primary" disabled={!!busy||!confirmed||!reviewed||(!demo&&!token)} onClick={make}>{demo?'この家の危険と避難先を見る →':provider==='mock'?'公的な地図で危険と避難先を見る →':'AI で文章を整え、危険と避難先を見る（数秒かかります）'}</button><button disabled={!!busy} className="quiet" onClick={()=>{setDemo(null);setFamily(null);setToken('');}}>入力に戻る</button></div>

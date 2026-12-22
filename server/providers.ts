@@ -20,7 +20,7 @@ export function createProvider(env:Env=process.env,fetcher:typeof fetch=fetch){
   if(retryAfter)throw new AiCapacityError(retryAfter);
   budget.take();
   const signal=AbortSignal.timeout(18000);
-  const r=await fetcher(`${base}/chat/completions`,{method:'POST',headers:{Authorization:`Bearer ${env.AI_API_KEY}`,'Content-Type':'application/json'},signal,body:JSON.stringify({model:env.AI_MODEL,response_format:{type:'json_object'},max_tokens:2600,messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify(input)}]})});
+  const r=await fetcher(`${base}/chat/completions`,{method:'POST',redirect:'error',headers:{Authorization:`Bearer ${env.AI_API_KEY}`,'Content-Type':'application/json'},signal,body:JSON.stringify({model:env.AI_MODEL,response_format:{type:'json_object'},max_tokens:2600,messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify(input)}]})});
   if(!r.ok){discardBody(r);throw new Error('AI接続に失敗しました');}
   const data=JSON.parse((await readLimitedBody(r,256_000,signal)).toString());const content=data.choices?.[0]?.message?.content;
   if(typeof content!=='string'||content.length>24000)throw new Error('AIの出力が不正です');

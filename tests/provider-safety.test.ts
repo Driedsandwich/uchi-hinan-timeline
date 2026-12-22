@@ -110,3 +110,9 @@ it('読み取りと言い回しで実体ごとの10分間の有料AI枠を共有
     vi.useRealTimers();
   }
 });
+
+it('AIの接続先が転送を返しても転送先へ送らない', async () => {
+  const send = vi.fn(async (_url: unknown, _init?: RequestInit) => response(family));
+  await createProvider(env, send as typeof fetch).extract(text, new CallBudget());
+  expect(send.mock.calls[0][1]?.redirect).toBe('error');
+});
