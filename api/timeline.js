@@ -1759,13 +1759,13 @@ var require_sync_inflate = __commonJS({
       }
       return engine._processChunk(buffer, flushFlag);
     }
-    function inflateSync(buffer, opts) {
+    function inflateSync2(buffer, opts) {
       return zlibBufferSync(new Inflate(opts), buffer);
     }
-    module.exports = exports = inflateSync;
+    module.exports = exports = inflateSync2;
     exports.Inflate = Inflate;
     exports.createInflate = createInflate;
-    exports.inflateSync = inflateSync;
+    exports.inflateSync = inflateSync2;
   }
 });
 
@@ -1837,7 +1837,7 @@ var require_parser_sync = __commonJS({
     "use strict";
     var hasSyncZlib = true;
     var zlib = __require("zlib");
-    var inflateSync = require_sync_inflate();
+    var inflateSync2 = require_sync_inflate();
     if (!zlib.deflateSync) {
       hasSyncZlib = false;
     }
@@ -1901,7 +1901,7 @@ var require_parser_sync = __commonJS({
       } else {
         let rowSize = (metaData.width * metaData.bpp * metaData.depth + 7 >> 3) + 1;
         let imageSize = rowSize * metaData.height;
-        inflatedData = inflateSync(inflateData, {
+        inflatedData = inflateSync2(inflateData, {
           chunkSize: imageSize,
           maxLength: imageSize
         });
@@ -21859,6 +21859,7 @@ var hazardIds = ["flood", "debris", "steep", "landslide", "surge", "tsunami"];
 
 // server/public-data.ts
 var import_pngjs = __toESM(require_png(), 1);
+import { inflateSync } from "node:zlib";
 
 // src/core/hazards.ts
 var LEGEND = "https://disaportal.gsi.go.jp/hazardmap/copyright/img/shinsui_legend3.png";
@@ -21990,12 +21991,41 @@ async function boundedFetch(url2, fetcher = fetch, cap = 4e6, signal = AbortSign
   return readLimitedBody(r, cap, signal, charge);
 }
 async function geocode(address, fetcher = fetch) {
-  const raw = JSON.parse((await boundedFetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`, fetcher)).toString());
+  const raw = JSON.parse((await boundedFetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`, fetcher, 256e3)).toString());
+  if (!Array.isArray(raw)) throw new Error("\u4F4F\u6240\u691C\u7D22\u306E\u5FDC\u7B54\u5F62\u5F0F\u304C\u4E0D\u6B63\u3067\u3059");
+  if (raw.length > 1e3) throw new Error("\u4F4F\u6240\u691C\u7D22\u306E\u5FDC\u7B54\u4EF6\u6570\u304C\u591A\u3059\u304E\u307E\u3059");
   const schema = external_exports.array(external_exports.object({ geometry: external_exports.object({ type: external_exports.literal("Point"), coordinates: external_exports.tuple([external_exports.number(), external_exports.number()]) }), properties: external_exports.object({ title: external_exports.string() }) }));
-  return schema.parse(raw).slice(0, 8).map((f) => pointSchema.parse({ label: f.properties.title, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }));
+  return schema.parse(raw.slice(0, 8)).map((f) => pointSchema.parse({ label: f.properties.title, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }));
+}
+var tileSize = 256;
+var tileChannels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+function checkTile(buffer) {
+  const invalid = () => new Error("256px PNG \u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+  if (buffer.toString("hex", 0, 8) !== "89504e470d0a1a0a") throw invalid();
+  let expandedSize = 0;
+  const imageData = [];
+  for (let offset = 8; offset + 12 <= buffer.length; ) {
+    const length = buffer.readUInt32BE(offset), type = buffer.toString("latin1", offset + 4, offset + 8);
+    const start = offset + 8, end = start + length, next = end + 4;
+    if (next > buffer.length || offset === 8 !== (type === "IHDR")) throw invalid();
+    if (type === "IHDR") {
+      if (length !== 13 || buffer.readUInt32BE(start) !== tileSize || buffer.readUInt32BE(start + 4) !== tileSize || buffer[start + 12] !== 0) throw invalid();
+      const depth = buffer[start + 8], channels = tileChannels[buffer[start + 9]];
+      if (!channels || ![1, 2, 4, 8, 16].includes(depth)) throw invalid();
+      expandedSize = (Math.ceil(tileSize * channels * depth / 8) + 1) * tileSize;
+    }
+    if (type === "IDAT") imageData.push(buffer.subarray(start, end));
+    if (type === "IEND") {
+      if (length !== 0 || next !== buffer.length || !imageData.length) throw invalid();
+      if (inflateSync(Buffer.concat(imageData), { maxOutputLength: expandedSize }).length !== expandedSize) throw invalid();
+      return;
+    }
+    offset = next;
+  }
+  throw invalid();
 }
 function readTile(buffer, px, py) {
-  if (buffer.length < 24 || buffer.toString("hex", 0, 8) !== "89504e470d0a1a0a" || buffer.readUInt32BE(16) !== 256 || buffer.readUInt32BE(20) !== 256) throw new Error("256px PNG \u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+  checkTile(buffer);
   const png = import_pngjs.PNG.sync.read(buffer, { checkCRC: true });
   const idx = (py * png.width + px) * 4;
   return Array.from(png.data.subarray(idx, idx + 4));
@@ -22216,7 +22246,7 @@ function createProvider(env = process.env, fetcher = fetch) {
     if (retryAfter) throw new AiCapacityError(retryAfter);
     budget.take();
     const signal = AbortSignal.timeout(18e3);
-    const r = await fetcher(`${base}/chat/completions`, { method: "POST", headers: { Authorization: `Bearer ${env.AI_API_KEY}`, "Content-Type": "application/json" }, signal, body: JSON.stringify({ model: env.AI_MODEL, response_format: { type: "json_object" }, max_tokens: 2600, messages: [{ role: "system", content: instruction }, { role: "user", content: JSON.stringify(input3) }] }) });
+    const r = await fetcher(`${base}/chat/completions`, { method: "POST", redirect: "error", headers: { Authorization: `Bearer ${env.AI_API_KEY}`, "Content-Type": "application/json" }, signal, body: JSON.stringify({ model: env.AI_MODEL, response_format: { type: "json_object" }, max_tokens: 2600, messages: [{ role: "system", content: instruction }, { role: "user", content: JSON.stringify(input3) }] }) });
     if (!r.ok) {
       discardBody(r);
       throw new Error("AI\u63A5\u7D9A\u306B\u5931\u6557\u3057\u307E\u3057\u305F");

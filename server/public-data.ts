@@ -1,3 +1,4 @@
+import {inflateSync} from 'node:zlib';
 import { PNG } from 'pngjs';
 import { z } from 'zod';
 import { pointSchema, hazardIds, type Point, type Hazard, type Shelter, type ShelterResult } from '../src/core/schema';
@@ -13,13 +14,41 @@ export async function boundedFetch(
  return readLimitedBody(r,cap,signal,charge);
 }
 export async function geocode(address:string,fetcher:Fetcher=fetch):Promise<Point[]>{
- const raw=JSON.parse((await boundedFetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`,fetcher)).toString());
+ const raw:unknown=JSON.parse((await boundedFetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`,fetcher,256_000)).toString());
+ if(!Array.isArray(raw))throw new Error('住所検索の応答形式が不正です');
+ if(raw.length>1000)throw new Error('住所検索の応答件数が多すぎます');
  const schema=z.array(z.object({geometry:z.object({type:z.literal('Point'),coordinates:z.tuple([z.number(),z.number()])}),properties:z.object({title:z.string()})}));
- return schema.parse(raw).slice(0,8).map(f=>pointSchema.parse({label:f.properties.title,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]}));
+ return schema.parse(raw.slice(0,8)).map(f=>pointSchema.parse({label:f.properties.title,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]}));
+}
+const tileSize=256;
+const tileChannels:Partial<Record<number,number>>={0:1,2:3,3:1,4:2,6:4};
+function checkTile(buffer:Buffer){
+ const invalid=()=>new Error('256px PNG ではありません');
+ if(buffer.toString('hex',0,8)!=='89504e470d0a1a0a')throw invalid();
+ let expandedSize=0;
+ const imageData:Buffer[]=[];
+ for(let offset=8;offset+12<=buffer.length;){
+  const length=buffer.readUInt32BE(offset),type=buffer.toString('latin1',offset+4,offset+8);
+  const start=offset+8,end=start+length,next=end+4;
+  if(next>buffer.length||(offset===8)!==(type==='IHDR'))throw invalid();
+  if(type==='IHDR'){
+   if(length!==13||buffer.readUInt32BE(start)!==tileSize||buffer.readUInt32BE(start+4)!==tileSize||buffer[start+12]!==0)throw invalid();
+   const depth=buffer[start+8],channels=tileChannels[buffer[start+9]];
+   if(!channels||![1,2,4,8,16].includes(depth))throw invalid();
+   expandedSize=(Math.ceil(tileSize*channels*depth/8)+1)*tileSize;
+  }
+  if(type==='IDAT')imageData.push(buffer.subarray(start,end));
+  if(type==='IEND'){
+   if(length!==0||next!==buffer.length||!imageData.length)throw invalid();
+   if(inflateSync(Buffer.concat(imageData),{maxOutputLength:expandedSize}).length!==expandedSize)throw invalid();
+   return;
+  }
+  offset=next;
+ }
+ throw invalid();
 }
 export function readTile(buffer:Buffer,px:number,py:number){
- // PNGのIHDRを先に確認し、巨大なデコードを防ぐ。
- if(buffer.length<24||buffer.toString('hex',0,8)!=='89504e470d0a1a0a'||buffer.readUInt32BE(16)!==256||buffer.readUInt32BE(20)!==256)throw new Error('256px PNG ではありません');
+ checkTile(buffer);
  const png=PNG.sync.read(buffer,{checkCRC:true});const idx=(py*png.width+px)*4;return Array.from(png.data.subarray(idx,idx+4));
 }
 export async function hazardsAt(p:Point,fetcher:Fetcher=fetch):Promise<Hazard[]>{
