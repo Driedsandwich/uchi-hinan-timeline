@@ -27,9 +27,13 @@ export function estimate(family:Family,distance:number|null,ready:number):Estima
  const speed=p.mobility==='杖・歩行器'?0.5:p.mobility==='自力歩行'&&p.ageBand!=='不明'?(p.ageBand==='成人'?1:0.5):null;
  return {name:p.name,speed,minutes:distance===null||speed===null?null:Math.ceil(distance*1.5/speed/60)+ready,reason:speed===null?'年代・歩行や支援の条件を確認するまで計算しません':distance===null?'避難先が未確定のため計算しません':'公的資料の歩行速度を参考にした仮の見積もり。道のりは直線×1.5、準備時間を加算。'};
 });}
+// ガイドラインの「高齢者等」は、妊産婦・乳幼児連れ・障害のある人と、その避難を支援する人も含む。
+// 年代と歩き方だけでは拾えないので、本人の文と、確認の画面で直した欄の語も見る。迷う語は早く逃げる側に入れる。
+const EARLY=/妊|産後|出産|臨月|授乳|乳児|乳幼児|赤ちゃん|新生児|ベビーカー|抱っこ|抱いて|おんぶ|おぶ|背負|子連れ|連れて|障害|障がい|認知症|酸素|人工呼吸|透析|車[い椅]す|介助|介護|付き?添|手伝|支援|世話|手を引/;
+export function leavesEarly(p:Family['people'][number]){return p.ageBand!=='成人'||p.mobility!=='自力歩行'||(p.senses!==''&&p.senses!=='不明'&&p.senses!=='特になし')||EARLY.test([p.evidence,p.contactRole,...p.needs].join(' '));}
 export function makeRows(f:Family,c:Conditions,d:Decision,s:Shelter|undefined):Row[]{
  const residents=f.people.filter(p=>p.residence!=='別居'),names=residents.map(p=>p.name).join('・')||'家族';
- const slow=residents.filter(p=>p.ageBand!=='成人'||p.mobility!=='自力歩行'||(p.senses!==''&&p.senses!=='不明'&&p.senses!=='特になし'));
+ const slow=residents.filter(leavesEarly);
  const helper=c.supporter.trim()||'支援する人（要確認）';
  const carry=['薬・お薬手帳（必要な人）','携帯電話','水',...residents.flatMap(p=>p.needs)];
  const bag=[...new Set(carry)].join('・');
