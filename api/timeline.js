@@ -21933,9 +21933,13 @@ function estimate(family, distance, ready) {
     return { name: p.name, speed, minutes: distance === null || speed === null ? null : Math.ceil(distance * 1.5 / speed / 60) + ready, reason: speed === null ? "\u5E74\u4EE3\u30FB\u6B69\u884C\u3084\u652F\u63F4\u306E\u6761\u4EF6\u3092\u78BA\u8A8D\u3059\u308B\u307E\u3067\u8A08\u7B97\u3057\u307E\u305B\u3093" : distance === null ? "\u907F\u96E3\u5148\u304C\u672A\u78BA\u5B9A\u306E\u305F\u3081\u8A08\u7B97\u3057\u307E\u305B\u3093" : "\u516C\u7684\u8CC7\u6599\u306E\u6B69\u884C\u901F\u5EA6\u3092\u53C2\u8003\u306B\u3057\u305F\u4EEE\u306E\u898B\u7A4D\u3082\u308A\u3002\u9053\u306E\u308A\u306F\u76F4\u7DDA\xD71.5\u3001\u6E96\u5099\u6642\u9593\u3092\u52A0\u7B97\u3002" };
   });
 }
+var EARLY = /妊|産後|出産|臨月|授乳|乳児|乳幼児|赤ちゃん|新生児|ベビーカー|抱っこ|抱いて|おんぶ|おぶ|背負|子連れ|連れて|障害|障がい|認知症|酸素|人工呼吸|透析|車[い椅]す|介助|介護|付き?添|手伝|支援|世話|手を引/;
+function leavesEarly(p) {
+  return p.ageBand !== "\u6210\u4EBA" || p.mobility !== "\u81EA\u529B\u6B69\u884C" || p.senses !== "" && p.senses !== "\u4E0D\u660E" && p.senses !== "\u7279\u306B\u306A\u3057" || EARLY.test([p.evidence, p.contactRole, ...p.needs].join(" "));
+}
 function makeRows(f, c, d, s) {
   const residents = f.people.filter((p) => p.residence !== "\u5225\u5C45"), names = residents.map((p) => p.name).join("\u30FB") || "\u5BB6\u65CF";
-  const slow = residents.filter((p) => p.ageBand !== "\u6210\u4EBA" || p.mobility !== "\u81EA\u529B\u6B69\u884C" || p.senses !== "" && p.senses !== "\u4E0D\u660E" && p.senses !== "\u7279\u306B\u306A\u3057");
+  const slow = residents.filter(leavesEarly);
   const helper = c.supporter.trim() || "\u652F\u63F4\u3059\u308B\u4EBA\uFF08\u8981\u78BA\u8A8D\uFF09";
   const carry = ["\u85AC\u30FB\u304A\u85AC\u624B\u5E33\uFF08\u5FC5\u8981\u306A\u4EBA\uFF09", "\u643A\u5E2F\u96FB\u8A71", "\u6C34", ...residents.flatMap((p) => p.needs)];
   const bag = [...new Set(carry)].join("\u30FB");

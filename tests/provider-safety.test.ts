@@ -2,7 +2,7 @@ import {expect, it, vi} from 'vitest';
 import {CallBudget, createProvider} from '../server/providers';
 import {mockExtract} from '../src/core/mock';
 import {estimate, makeRows} from '../src/core/rules';
-import {defaultConditions} from '../src/core/schema';
+import {defaultConditions, type Family} from '../src/core/schema';
 import {wordingOptions} from '../src/core/wording';
 
 const env = {AI_PROVIDER: 'openai', AI_API_KEY: 'x', AI_MODEL: 'fixture', AI_BASE_URL: 'https://test.invalid/v1'};
@@ -54,6 +54,29 @@ it('年代が不明な自力歩行の人をレベル3に含めて所要時間を
   const unknownAge = mockExtract('母 同居 自分で歩ける。');
   expect(makeRows(unknownAge, defaultConditions, decision, undefined)[1].who).toContain('母');
   expect(estimate(unknownAge, 1000, 20)[0]).toMatchObject({name: '母', speed: null, minutes: null});
+});
+
+it.each([
+  '妻 32歳 妊娠中 自力歩行 同居', '妻 32歳 産後1か月 自力歩行 同居',
+  '夫 35歳 自力歩行 0歳の子を抱いて逃げる 同居', '夫 35歳 自力歩行 3歳の娘を連れて逃げる 同居', '妻 33歳 自力歩行 ベビーカーを押す 同居',
+  '姉 40歳 自力歩行 在宅酸素 同居', '姉 40歳 自力歩行 人工透析 同居', '兄 41歳 自力歩行 知的障がい 同居',
+  '兄 41歳 自力歩行 祖母に付き添う 同居', '娘 40歳 自力歩行 祖母の車いすを押す 同居', '娘 40歳 自力歩行 祖母の世話をする 同居',
+])('公式の「高齢者等」をレベル3に含める: %s', text => {
+  const family = mockExtract(text);
+  expect(makeRows(family, defaultConditions, decision, undefined)[1].who.split('・')).toContain(family.people[0].name);
+});
+
+it('確認の画面で書き足した支援の役と機器も、レベル3に含める', () => {
+  const base = mockExtract('姉 40歳 自力歩行 同居');
+  const who = (change: Partial<Family['people'][number]>) => makeRows({...base, people: [{...base.people[0], ...change}]}, defaultConditions, decision, undefined)[1].who.split('・');
+  expect(who({})).not.toContain('姉');
+  expect(who({contactRole: '祖母を手伝う'})).toContain('姉');
+  expect(who({needs: ['人工呼吸器']})).toContain('姉');
+});
+
+it('当てはまらない大人は、連絡係や持病の薬だけではレベル3に入れない', () => {
+  const family = mockExtract('兄 41歳 自力歩行 連絡係 薬が必要 夜は23時に寝る 同居');
+  expect(makeRows(family, defaultConditions, decision, undefined)[1].who.split('・')).not.toContain('兄');
 });
 
 it('支援が必要な読み取り値を残す', async () => {
