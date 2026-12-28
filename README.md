@@ -30,9 +30,9 @@ npm run dev
 
 自分の入力で試す場合は、住所検索・公的データ取得にネットワークが必要です。AIの設定がなければ既存の `mock` で家族の文を読みます。AIが有効ならボタンに「AI で読む（数秒かかります）」と表示します。読み取り後の確認画面では、家族・位置・手伝う人・準備時間を直せます。屋内避難の条件は自治体の資料で確かめた場合だけ回答してください。
 
-薬・機器は「、」か半角の「,」で区切ります（1人8個まで、各32文字以内、欄全体で200文字まで）。準備時間は0〜180分の整数で、空欄は0分とみなしません。地点、呼び名、薬・機器、準備時間に入力の不備があるときは、送信前に同じ画面で直せます。
+薬・機器は「、」か半角の「,」で区切ります（1人8個まで、各32文字以内、手入力は欄全体で200文字まで）。準備時間は0〜180分の整数で、空欄は0分とみなしません。地点、呼び名、薬・機器、準備時間に入力の不備があるときは、送信前に同じ画面で直せます。
 
-住所や家族の文を変えて読み直したときや、候補の選び直し・緯度経度の修正で地点が変わったときは、屋内避難の確認、部屋の呼び名、手伝う人、準備時間が初期値に戻ります。同じ入力を読み直して同じ地点が選ばれたときは、これらの値を保ちます。
+住所や家族の文を変えて読み直したときや、候補の選び直し・緯度経度の修正で確定した地点が変わったときは、屋内避難の確認、部屋の呼び名、手伝う人、準備時間が初期値に戻ります。同じ入力を読み直して前の候補が残っているときは、手で調整した位置も含めて同じ地点を選び、これらの値を保ちます。
 
 APIは `/api/timeline` の1本です。Vite開発時はミドルウェア、Vercelではesbuildで束ねた `api/timeline.js` が動きます。`npm run build` で型検査・フロント・関数を一緒に作ります。静的ファイルだけの `vite preview` ではAPIが動かないため開発確認は `npm run dev` を使ってください。
 
@@ -178,7 +178,7 @@ npm run verify:ui
 - `npm run eval:live`：同じ14件に加え、3地点の住所代表点と18層の状態・RGBA・区分を再取得照合。公的配信の変更や障害では失敗する設計。記録更新を自動で合格扱いにしない。**今の版では失敗します（終了コード 1）**：404 を「着色なし」と出す直しの後も、固定記録の期待値が「取得できず」のままのためです（[docs/ONBOARDING.md](docs/ONBOARDING.md)）。
 - `npm run eval:ai`：環境変数の実モデルを使用。未設定なら終了コード2で「未実施」。mockに黙って切り替えない。
 - `npm run verify:ui`：起動済みのVite（`npm run dev -- --port 5174`）に接続。既定 `http://127.0.0.1:5174`、`TEST_BASE_URL`で変更可能。Playwright Chromiumが必要（`npx playwright install chromium`）。3見本と同じ住所・家族を自分の入力欄から送信し、新規住所/家族、390px画面の横はみ出し、共有再読込時のAPI不使用、失敗時の入力保持を検査。
-- 確認画面と共有リンクの試験は、上と同じViteとChromiumで `npx tsx scripts/verify-reentry.ts`、`npx tsx scripts/verify-medicine-input.ts`、`npx tsx scripts/verify-review-validation.ts`、`npx tsx scripts/verify-shared-navigation.ts` を実行します。APIの応答は試験用に差し替えます。
+- 確認画面と共有リンクの試験は、上と同じViteとChromiumで `npx tsx scripts/verify-reentry.ts`、`npx tsx scripts/verify-medicine-input.ts`、`npx tsx scripts/verify-review-validation.ts`、`npx tsx scripts/verify-review-location.ts`、`npx tsx scripts/verify-shared-navigation.ts` を実行します。APIの応答は試験用に差し替えます。
 - `npx tsx scripts/verify-bundle.ts`：生成された単一APIをNodeで起動し、公的データを使って最初から最後まで検証。
 
 結果JSON：[docs/results](docs/results)（開発時の記録。後から行った実AIの評価の結果ファイルは入っていません）。評価台本：[eval/JUDGING.md](eval/JUDGING.md)。mockの既知の失敗も結果に残します（複雑な言い回し・否定の理解は苦手）。mockの97.73%を本物のAIの精度として示しません。

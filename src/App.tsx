@@ -7,34 +7,55 @@ import {PlanView} from './components/PlanView';
 import {PlanSummary} from './components/PlanSummary';
 import {Journey,CostNotice} from './components/Journey';
 import samplePlans from './data/sample-plans.json';
+type ReadingInput={address:string;text:string};
+const samePoint=(a:Point,b:Point)=>a.lat===b.lat&&a.lon===b.lon&&a.label===b.label;
 async function api(data:unknown){const r=await fetch('/api/timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(55000)});const out=await r.json();if(!r.ok)throw new Error(out.error||'通信に失敗しました');return out;}
 export default function App(){
  const [address,setAddress]=useState(''),[text,setText]=useState(''),[provider,setProvider]=useState('確認中'),[busy,setBusy]=useState(''),[error,setError]=useState('');
  const [family,setFamily]=useState<Family|null>(null),[points,setPoints]=useState<Point[]>([]),[point,setPoint]=useState<Point|null>(null),[confirmed,setConfirmed]=useState(false),[token,setToken]=useState('');
  const [demo,setDemo]=useState<Plan|null>(null),[received,setReceived]=useState(false);
  const [conditions,setConditions]=useState<Conditions>({...defaultConditions}),[plan,setPlan]=useState<Plan|null>(null),[shared,setShared]=useState(false),[reviewed,setReviewed]=useState(false);
- const lastInput=useRef<{address:string;text:string}|null>(null);
+ const lastInput=useRef<(ReadingInput&{candidate:Point;point:Point})|null>(null);
  useEffect(()=>{
   if(location.hash.startsWith('#plan=')){setBusy('共有された計画を開いています');setShared(true);decodePlan(location.hash).then(p=>{setPlan(p);setReceived(true);}).catch(()=>setError('共有リンクを開けませんでした。リンクが途中で切れていないか確認してください。')).finally(()=>setBusy(''));return;}
   fetch('/api/timeline').then(r=>r.json()).then(v=>setProvider(v.provider)).catch(()=>setProvider('接続できません'));
  },[]);
- function choosePoint(next:Point,sameInput=true){
-  if(!sameInput||next.lat!==point?.lat||next.lon!==point?.lon||next.label!==point?.label){
+ function rememberPoint(input:ReadingInput,candidate:Point,next:Point){
+  const previous=lastInput.current;
+  if(!previous||previous.address!==input.address||previous.text!==input.text||!samePoint(previous.point,next)){
    setConditions({...defaultConditions});
   }
+  lastInput.current={address:input.address,text:input.text,candidate,point:next};
+ }
+ function changePoint(next:Point){
   setPoint(next);setConfirmed(false);
+ }
+ function chooseCandidate(candidate:Point){
+  const previous=lastInput.current;
+  if(previous)rememberPoint(previous,candidate,candidate);
+  changePoint(candidate);
+ }
+ function finishCoordinates(){
+  const previous=lastInput.current;
+  if(previous&&point&&pointSchema.safeParse(point).success){
+   rememberPoint(previous,previous.candidate,point);
+  }
  }
  async function start(a=address,t=text){
   setError('');setBusy('住所の候補と家族の様子を確認しています…');setFamily(null);setConfirmed(false);setReviewed(false);setToken('');setPoints([]);
   try{
    const [geo,ex]=await Promise.all([api({action:'geocode',address:a}),api({action:'extract',text:t})]);
-   const ps=geo.points.map((p:unknown)=>pointSchema.parse(p));
+   const ps:Point[]=geo.points.map((p:unknown)=>pointSchema.parse(p));
    if(!ps.length)throw new Error('住所の候補が見つかりませんでした。市区町村・町名・番地で入力してください。');
    const nextFamily=familySchema.parse(ex.family);
    const input={address:a.trim(),text:t.trim()};
-   choosePoint(ps[0],lastInput.current?.address===input.address&&lastInput.current?.text===input.text);
-   lastInput.current=input;
-   setPoints(ps);setFamily(nextFamily);setToken(ex.token);setProvider(ex.provider);
+   const previous=lastInput.current;
+   const matchingCandidate=previous?.address===input.address&&previous.text===input.text
+    ?ps.find(p=>samePoint(p,previous.candidate)):undefined;
+   const candidate=matchingCandidate??ps[0];
+   const next=matchingCandidate&&previous&&!samePoint(previous.point,previous.candidate)?previous.point:candidate;
+   rememberPoint(input,candidate,next);
+   setPoints(ps);setPoint(next);setFamily(nextFamily);setToken(ex.token);setProvider(ex.provider);
   }
   catch(e){setError(e instanceof Error?e.message:'通信に失敗しました');}finally{setBusy('');}
  }
@@ -89,8 +110,8 @@ export default function App(){
  <p>場所と家族の2か所を確認して、下のチェックを付けると次へ進めます。</p>
  {demo?<><p className="notice">架空の家族の見本です。内容は固定で、AI は使いません。</p><h3>見本の住所</h3><p>{address}</p><label className="check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>調べる地点を確認しました（見本の施設の場所）</label><h3>見本の家族の様子</h3>{demo.family.people.map((person,i)=><p key={i}>{person.evidence}</p>)}</>:<>
  <fieldset className="location"><legend>調べる位置を確認</legend><p>住所検索は、家の場所ではなく町の中心などを示す場合があります。下のボタンで地図を開いて確かめてください。ずれている場合は「位置を数値で直す」を開いて調整できます。</p>
- <label>住所の候補<select value={points.findIndex(p=>p===point)} onChange={e=>{const candidate=points[Number(e.target.value)];if(candidate)choosePoint(candidate);}}>{points.map((p,i)=><option value={i} key={i}>{p.label}</option>)}{point&&!points.includes(point)&&<option value={-1}>位置を手で調整しました</option>}</select></label>{point&&points.includes(point)&&<p className="point-label">{point.label}</p>}
- {point&&<><details><summary>位置を数値で直す（緯度・経度）</summary><div className="two-col"><label>緯度<input type="number" step="any" min={20} max={46} value={point.lat} onChange={e=>choosePoint({...point,lat:Number(e.target.value)})}/></label><label>経度<input type="number" step="any" min={122} max={154} value={point.lon} onChange={e=>choosePoint({...point,lon:Number(e.target.value)})}/></label></div></details><a className="map-link" target="_blank" rel="noreferrer" href={`https://maps.gsi.go.jp/#18/${point.lat}/${point.lon}/&base=std&ls=std&disp=1&vs=c1j0h0k0l0u0t0z0r0s0m0f1`}>地理院地図でこの位置を見る ↗</a></>}
+ <label>住所の候補<select value={points.findIndex(p=>p===point)} onChange={e=>{const candidate=points[Number(e.target.value)];if(candidate)chooseCandidate(candidate);}}>{points.map((p,i)=><option value={i} key={i}>{p.label}</option>)}{point&&!points.includes(point)&&<option value={-1}>位置を手で調整しました</option>}</select></label>{point&&points.includes(point)&&<p className="point-label">{point.label}</p>}
+ {point&&<><details><summary>位置を数値で直す（緯度・経度）</summary><div className="two-col"><label>緯度<input type="number" step="any" min={20} max={46} value={point.lat} onChange={e=>changePoint({...point,lat:Number(e.target.value)})} onBlur={finishCoordinates}/></label><label>経度<input type="number" step="any" min={122} max={154} value={point.lon} onChange={e=>changePoint({...point,lon:Number(e.target.value)})} onBlur={finishCoordinates}/></label></div></details><a className="map-link" target="_blank" rel="noreferrer" href={`https://maps.gsi.go.jp/#18/${point.lat}/${point.lon}/&base=std&ls=std&disp=1&vs=c1j0h0k0l0u0t0z0s0m0f1`}>地理院地図でこの位置を見る ↗</a></>}
  <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>調べる地点を確認しました</label></fieldset>
  <FamilyReview family={family} onChange={f=>{setFamily(f);setReviewed(false);}} conditions={conditions} onConditions={setConditions}/>
  </>}
