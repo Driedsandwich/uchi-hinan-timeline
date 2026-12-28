@@ -14,16 +14,17 @@ export function PlanView({plan:p,shared,sample=false,onReset,onOwnInput}:{plan:P
  const colored=p.hazards.filter(h=>h.status==='colored'),others=[...new Set(p.hazards.filter(h=>h.status!=='colored').map(h=>h.label))].map(label=>({label,names:p.hazards.filter(h=>h.status!=='colored'&&h.label===label).map(h=>h.name)}));
  const printButton=<button className="print-button" onClick={()=>window.print()}>印刷・保存する <span>A4の紙 / PDFファイル ↗</span></button>;
  const isSample=sample||samples.some(s=>s.family.split('。').map(t=>t.trim()).filter(Boolean).join('。')===p.family.people.map(person=>person.evidence.trim()).join('。'));
+ const planLabel=isSample?'見本・架空の家族':'事前の計画';
  const early=p.rows.find(r=>r.id==='l3')||p.rows[1],before=p.rows.find(r=>r.id==='before')||p.rows[0];
  async function copy(text:string){try{await navigator.clipboard.writeText(text);setMessage('コピーしました。');}catch{setMessage('自動コピーができませんでした。表示された文やリンクを選んでコピーしてください。');}}
  async function share(){try{const hash=await encodePlan(p);const url=location.origin+location.pathname+hash;setLink(url);await copy(url);}catch{setMessage('共有リンクを作れませんでした。この端末では印刷をご利用ください。');}}
  return <>
- <div className="plan-heading no-print"><h1>家族の約束の1枚</h1><span className="sample-badge">{isSample?'見本・架空の家族':'事前の計画'}</span></div>
+ <div className="plan-heading no-print"><h1>家族の約束の1枚</h1><span className="sample-badge">{planLabel}</span></div>
  <div className="share-toolbar no-print"><button className="primary share-primary" onClick={()=>shareDialog.current?.showModal()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 9 15M21 3l-7 18-5-6-6-5 18-7Z"/></svg>家族へ送る<span>内容を確認 →</span></button>{printButton}</div>
  <dialog ref={shareDialog} className="share-dialog" aria-labelledby="share-title"><p className="eyebrow">3 / 3 · 家族の約束の1枚</p><h2 id="share-title">家族に送る前に確認</h2><p>避難先・支援する人・持ち物を家族で確かめてください。</p><p className="small">リンクの中身は暗号化されません。送った相手は住所や家族の情報を読めます。リンク自体に情報を含める仕組みで、アプリのサーバーには保存しません。</p><div className={`share-preview pre-wrap${link?' compact':''}`}>{p.lineText}</div><div ref={result}><p role="status">{message}</p>{link&&<label>共有リンク（住所・家族の情報が含まれます）<textarea readOnly value={link} rows={3} onFocus={e=>e.target.select()}/></label>}</div><div className="toolbar"><button className="primary" onClick={share}>共有リンクを作る</button><button onClick={()=>copy(p.lineText)}>家族への文をコピー</button><button className="quiet" onClick={()=>shareDialog.current?.close()}>閉じる</button></div></dialog>
  {shared&&<div className="notice no-print"><strong>家族が共有した計画です</strong><p>公的データの再取得はしていません。共有された内容の正しさ・最新性は作成した家族と確認してください。</p></div>}
  <article className="sheet" aria-label="避難の1枚">
- <header className="sheet-head"><div className="print-only"><h2>うちの避難タイムライン</h2><div className="print-subtitle"><strong>わが家の約束</strong><span className="sample-badge">{isSample?'見本・架空の家族':'事前の計画'}</span></div></div><p className="plan-premise">事前の計画です。発令・開設状況は取得していません。</p>{isSample&&<p className="small">家族は架空の例／地図・避難先は記録済みの公的データ（取得日は下部に記載）</p>}</header>
+ <header className="sheet-head"><div className="print-only"><h2>うちの避難タイムライン</h2><div className="print-subtitle"><strong>わが家の約束</strong><span className="sample-badge">{shared?'共有計画／公的データ再取得なし':planLabel}</span></div></div><p className="plan-premise">事前の計画です。発令・開設状況は取得していません。</p>{isSample&&<p className="small">家族は架空の例／地図・避難先は記録済みの公的データ（取得日は下部に記載）</p>}</header>
  <PlanSummary plan={p}/>
  <p className="family-caption no-print">わが家の約束</p>
  <FamilyPromises plan={p}/>

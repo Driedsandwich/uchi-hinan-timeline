@@ -45,6 +45,17 @@ try {
   await expect(sheet).toHaveCount(0);
   expect(apiRequests).toEqual([]);
   console.log('合格：壊れた共有リンクに切り替えたとき以前の計画を表示しない');
+
+  await page.goto(firstURL);
+  const screenNotice = page.getByText('公的データの再取得はしていません。');
+  const printNotice = sheet.locator('.sheet-head .print-subtitle').getByText('共有計画／公的データ再取得なし', {exact: true});
+  await expect(screenNotice).toBeVisible();
+  await expect(printNotice).toBeHidden();
+  await page.emulateMedia({media: 'print'});
+  await expect(printNotice).toBeVisible();
+  await expect(screenNotice).toBeHidden();
+  expect(apiRequests).toEqual([]);
+  console.log('合格：共有計画を印刷すると題の行に公的データを再取得していないと表示する');
 } finally {
   await browser.close();
 }
