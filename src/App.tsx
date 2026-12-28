@@ -13,25 +13,49 @@ export default function App(){
  const [family,setFamily]=useState<Family|null>(null),[points,setPoints]=useState<Point[]>([]),[point,setPoint]=useState<Point|null>(null),[confirmed,setConfirmed]=useState(false),[token,setToken]=useState('');
  const [demo,setDemo]=useState<Plan|null>(null),[received,setReceived]=useState(false);
  const [conditions,setConditions]=useState<Conditions>({...defaultConditions}),[plan,setPlan]=useState<Plan|null>(null),[shared,setShared]=useState(false),[reviewed,setReviewed]=useState(false);
+ const lastInput=useRef<{address:string;text:string}|null>(null);
  useEffect(()=>{
   if(location.hash.startsWith('#plan=')){setBusy('共有された計画を開いています');setShared(true);decodePlan(location.hash).then(p=>{setPlan(p);setReceived(true);}).catch(()=>setError('共有リンクを開けませんでした。リンクが途中で切れていないか確認してください。')).finally(()=>setBusy(''));return;}
   fetch('/api/timeline').then(r=>r.json()).then(v=>setProvider(v.provider)).catch(()=>setProvider('接続できません'));
  },[]);
+ function choosePoint(next:Point,sameInput=true){
+  if(!sameInput||next.lat!==point?.lat||next.lon!==point?.lon||next.label!==point?.label){
+   setConditions({...defaultConditions});
+  }
+  setPoint(next);setConfirmed(false);
+ }
  async function start(a=address,t=text){
-  setError('');setBusy('住所の候補と家族の様子を確認しています…');setFamily(null);setConfirmed(false);setReviewed(false);setToken('');setPoints([]);setPoint(null);
-  try{const [geo,ex]=await Promise.all([api({action:'geocode',address:a}),api({action:'extract',text:t})]);const ps=geo.points.map((p:unknown)=>pointSchema.parse(p));if(!ps.length)throw new Error('住所の候補が見つかりませんでした。市区町村・町名・番地で入力してください。');setPoints(ps);setPoint(ps[0]);setFamily(familySchema.parse(ex.family));setToken(ex.token);setProvider(ex.provider);}
+  setError('');setBusy('住所の候補と家族の様子を確認しています…');setFamily(null);setConfirmed(false);setReviewed(false);setToken('');setPoints([]);
+  try{
+   const [geo,ex]=await Promise.all([api({action:'geocode',address:a}),api({action:'extract',text:t})]);
+   const ps=geo.points.map((p:unknown)=>pointSchema.parse(p));
+   if(!ps.length)throw new Error('住所の候補が見つかりませんでした。市区町村・町名・番地で入力してください。');
+   const nextFamily=familySchema.parse(ex.family);
+   const input={address:a.trim(),text:t.trim()};
+   choosePoint(ps[0],lastInput.current?.address===input.address&&lastInput.current?.text===input.text);
+   lastInput.current=input;
+   setPoints(ps);setFamily(nextFamily);setToken(ex.token);setProvider(ex.provider);
+  }
   catch(e){setError(e instanceof Error?e.message:'通信に失敗しました');}finally{setBusy('');}
  }
  async function make(){
   if(!point||!family||!confirmed||!reviewed)return;
   if(demo){setPlan(demo);setReceived(false);return;}
+  if(family.people.some(p=>p.needs.length>8)){setError('薬・機器は1人8個までにしてください。');return;}
+  const checkedPoint=pointSchema.safeParse(point);
+  const checkedFamily=familySchema.safeParse(family);
+  const checkedConditions=conditionsSchema.safeParse(conditions);
+  if(!checkedPoint.success){setError('調べる地点の緯度・経度を確認してください。');return;}
+  if(!checkedFamily.success){setError('呼び名を入力し、薬・機器の名前は1つ32文字以内にしてください。');return;}
+  if(!checkedConditions.success){setError('準備に必要な時間は0〜180分の整数で入力してください。');return;}
   setError('');setBusy('公的な地図で災害の危険と避難先を調べています…');
-  try{const result=await api({action:'plan',point:pointSchema.parse(point),family:familySchema.parse(family),conditions:conditionsSchema.parse(conditions),token});setPlan(planSchema.parse(result) as Plan);setReceived(false);window.scrollTo(0,0);}
+  try{const result=await api({action:'plan',point:checkedPoint.data,family:checkedFamily.data,conditions:checkedConditions.data,token});setPlan(planSchema.parse(result) as Plan);setReceived(false);window.scrollTo(0,0);}
   catch(e){setToken('');setError(e instanceof Error?e.message:'作成に失敗しました');}finally{setBusy('');}
  }
- function reset(){if(busy)return;if(shared)fetch('/api/timeline').then(r=>r.json()).then(v=>setProvider(v.provider)).catch(()=>setProvider('接続できません'));history.replaceState(null,'',location.pathname);setDemo(null);setReceived(false);setPlan(null);setFamily(null);setPoints([]);setPoint(null);setShared(false);setError('');setText('');setAddress('');setConditions({...defaultConditions});setConfirmed(false);setReviewed(false);setToken('');window.scrollTo(0,0);}
+ function reset(){if(busy)return;lastInput.current=null;if(shared)fetch('/api/timeline').then(r=>r.json()).then(v=>setProvider(v.provider)).catch(()=>setProvider('接続できません'));history.replaceState(null,'',location.pathname);setDemo(null);setReceived(false);setPlan(null);setFamily(null);setPoints([]);setPoint(null);setShared(false);setError('');setText('');setAddress('');setConditions({...defaultConditions});setConfirmed(false);setReviewed(false);setToken('');window.scrollTo(0,0);}
  function ownInput(){reset();requestAnimationFrame(()=>document.getElementById('home-address')?.focus());}
  function trySample(index=0){
+  lastInput.current=null;
   const p=planSchema.parse(samplePlans[index]) as Plan;
   setShared(false);history.replaceState(null,'',location.pathname);setDemo(p);setAddress(samples[index].address);setText(samples[index].family);setFamily(p.family);setPoints([p.point]);setPoint(p.point);setConditions(p.conditions);setConfirmed(false);setReviewed(false);setError('');setToken('');setReceived(false);
  }
@@ -65,8 +89,8 @@ export default function App(){
  <p>場所と家族の2か所を確認して、下のチェックを付けると次へ進めます。</p>
  {demo?<><p className="notice">架空の家族の見本です。内容は固定で、AI は使いません。</p><h3>見本の住所</h3><p>{address}</p><label className="check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>調べる地点を確認しました（見本の施設の場所）</label><h3>見本の家族の様子</h3>{demo.family.people.map((person,i)=><p key={i}>{person.evidence}</p>)}</>:<>
  <fieldset className="location"><legend>調べる位置を確認</legend><p>住所検索は、家の場所ではなく町の中心などを示す場合があります。下のボタンで地図を開いて確かめてください。ずれている場合は「位置を数値で直す」を開いて調整できます。</p>
- <label>住所の候補<select value={points.findIndex(p=>p===point)} onChange={e=>{setPoint(points[Number(e.target.value)]);setConfirmed(false);}}>{points.map((p,i)=><option value={i} key={i}>{p.label}</option>)}{point&&!points.includes(point)&&<option value={-1}>位置を手で調整しました</option>}</select></label>{point&&points.includes(point)&&<p className="point-label">{point.label}</p>}
- {point&&<><details><summary>位置を数値で直す（緯度・経度）</summary><div className="two-col"><label>緯度<input type="number" step="any" min={20} max={46} value={point.lat} onChange={e=>{setPoint({...point,lat:Number(e.target.value)});setConfirmed(false);}}/></label><label>経度<input type="number" step="any" min={122} max={154} value={point.lon} onChange={e=>{setPoint({...point,lon:Number(e.target.value)});setConfirmed(false);}}/></label></div></details><a className="map-link" target="_blank" rel="noreferrer" href={`https://maps.gsi.go.jp/#18/${point.lat}/${point.lon}/&base=std&ls=std&disp=1&vs=c1j0h0k0l0u0t0z0r0s0m0f1`}>地理院地図でこの位置を見る ↗</a></>}
+ <label>住所の候補<select value={points.findIndex(p=>p===point)} onChange={e=>{const candidate=points[Number(e.target.value)];if(candidate)choosePoint(candidate);}}>{points.map((p,i)=><option value={i} key={i}>{p.label}</option>)}{point&&!points.includes(point)&&<option value={-1}>位置を手で調整しました</option>}</select></label>{point&&points.includes(point)&&<p className="point-label">{point.label}</p>}
+ {point&&<><details><summary>位置を数値で直す（緯度・経度）</summary><div className="two-col"><label>緯度<input type="number" step="any" min={20} max={46} value={point.lat} onChange={e=>choosePoint({...point,lat:Number(e.target.value)})}/></label><label>経度<input type="number" step="any" min={122} max={154} value={point.lon} onChange={e=>choosePoint({...point,lon:Number(e.target.value)})}/></label></div></details><a className="map-link" target="_blank" rel="noreferrer" href={`https://maps.gsi.go.jp/#18/${point.lat}/${point.lon}/&base=std&ls=std&disp=1&vs=c1j0h0k0l0u0t0z0r0s0m0f1`}>地理院地図でこの位置を見る ↗</a></>}
  <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>調べる地点を確認しました</label></fieldset>
  <FamilyReview family={family} onChange={f=>{setFamily(f);setReviewed(false);}} conditions={conditions} onConditions={setConditions}/>
  </>}
