@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {PlanSummary} from './PlanSummary';
 import {FamilyPromises} from './FamilyPromise';
+import {FAMILY_LIMIT} from '../core/reading-limit';
 import type {Plan} from '../core/schema';
 import {DATA_PAGE,layers} from '../core/hazards';
 import {GUIDELINE,SPEED_SOURCE,SHELTER_SOURCE} from '../core/rules';
@@ -24,7 +25,7 @@ export function PlanView({plan:p,shared,sample=false,onReset,onOwnInput}:{plan:P
  <dialog ref={shareDialog} className="share-dialog" aria-labelledby="share-title"><p className="eyebrow">3 / 3 · 家族の約束の1枚</p><h2 id="share-title">家族に送る前に確認</h2><p>避難先・支援する人・持ち物を家族で確かめてください。</p><p className="small">リンクの中身は暗号化されません。送った相手は住所や家族の情報を読めます。リンク自体に情報を含める仕組みで、アプリのサーバーには保存しません。</p><div className={`share-preview pre-wrap${link?' compact':''}`}>{p.lineText}</div><div ref={result}><p role="status">{message}</p>{link&&<label>共有リンク（住所・家族の情報が含まれます）<textarea readOnly value={link} rows={3} onFocus={e=>e.target.select()}/></label>}</div><div className="toolbar"><button className="primary" onClick={share}>共有リンクを作る</button><button onClick={()=>copy(p.lineText)}>家族への文をコピー</button><button className="quiet" onClick={()=>shareDialog.current?.close()}>閉じる</button></div></dialog>
  {shared&&<div className="notice no-print"><strong>家族が共有した計画です</strong><p>公的データの再取得はしていません。共有された内容の正しさ・最新性は作成した家族と確認してください。</p></div>}
  <article className="sheet" aria-label="避難の1枚">
- <header className="sheet-head"><div className="print-only"><h2>うちの避難タイムライン</h2><div className="print-subtitle"><strong>わが家の約束</strong><span className="sample-badge">{shared?'共有計画／公的データ再取得なし':planLabel}</span></div></div><p className="plan-premise">事前の計画です。発令・開設状況は取得していません。</p>{isSample&&<p className="small">家族は架空の例／地図・避難先は記録済みの公的データ（取得日は下部に記載）</p>}</header>
+ <header className="sheet-head"><div className="print-only"><h2>うちの避難タイムライン</h2><div className="print-subtitle"><strong>わが家の約束</strong><span className="sample-badge">{shared?'共有計画／公的データ再取得なし':planLabel}</span></div></div><p className="plan-premise">事前の計画です。発令・開設状況は取得していません。</p>{p.family.people.length>=FAMILY_LIMIT&&<p className="plan-premise reading-limit">この1枚に入る家族は{FAMILY_LIMIT}人までです。ここに名前がない家族がいるときは、別の1枚で確認してください。</p>}{isSample&&<p className="small">家族は架空の例／地図・避難先は記録済みの公的データ（取得日は下部に記載）</p>}</header>
  <PlanSummary plan={p}/>
  <p className="family-caption no-print">わが家の約束</p>
  <FamilyPromises plan={p}/>
