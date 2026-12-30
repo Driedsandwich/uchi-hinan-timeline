@@ -45,6 +45,27 @@ async function submit(page: Page) {
 
 const reviewCases = [
   {
+    name: '消した経度は空欄のままになり、候補を選び直せる',
+    async run(page: Page) {
+      await openReview(page);
+      const candidates = page.getByLabel('住所の候補');
+      await candidates.selectOption('1');
+      const coordinates = page.getByText('位置を数値で直す（緯度・経度）', {exact: true});
+      await coordinates.click();
+      const lon = page.getByLabel('経度', {exact: true});
+      await lon.fill('');
+      await coordinates.click();
+      await coordinates.click();
+      await expect(lon).toHaveValue('');
+      await expect(page.getByRole('link', {name: /地理院地図でこの位置を見る/})).toHaveCount(0);
+      await candidates.selectOption('1');
+      await expect(lon).toHaveValue(String(second.lon));
+      await expect(page.getByRole('link', {name: /地理院地図でこの位置を見る/})).toBeVisible();
+      await submit(page);
+      return {point: second, conditions: defaultConditions};
+    },
+  },
+  {
     name: '緯度欄の途中の編集を取り消すと、同じ地点の確認を使える',
     async run(page: Page) {
       await openReview(page);

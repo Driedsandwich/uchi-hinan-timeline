@@ -21921,10 +21921,11 @@ function distanceM(a, b) {
 function selectShelters(all, point, required2, max = 1e4) {
   const seen = /* @__PURE__ */ new Set();
   return all.filter((s) => {
+    if (!required2.every((n) => s.disasters.includes(n))) return false;
     const k = `${s.name}:${s.lat}:${s.lon}`;
     if (seen.has(k)) return false;
     seen.add(k);
-    return required2.every((n) => s.disasters.includes(n));
+    return true;
   }).map((s) => ({ ...s, distanceM: Math.round(distanceM(point, s)) })).filter((s) => s.distanceM <= max).sort((a, b) => a.distanceM - b.distanceM || a.name.localeCompare(b.name)).slice(0, 3);
 }
 function estimate(family, distance, ready) {
@@ -21940,14 +21941,18 @@ function leavesEarly(p) {
 function makeRows(f, c, d, s) {
   const residents = f.people.filter((p) => p.residence !== "\u5225\u5C45"), names = residents.map((p) => p.name).join("\u30FB") || "\u5BB6\u65CF";
   const slow = residents.filter(leavesEarly);
-  const helper = c.supporter.trim() || "\u652F\u63F4\u3059\u308B\u4EBA\uFF08\u8981\u78BA\u8A8D\uFF09";
+  const supporter = c.supporter.trim(), helper = supporter || "\u652F\u63F4\u3059\u308B\u4EBA\uFF08\u8981\u78BA\u8A8D\uFF09";
+  const helperNames = residents.some((p) => p.name === supporter) ? [supporter] : supporter.split("\u30FB").map((name) => name.trim().replace(/^同居の/, ""));
+  const earlyWho = `${slow.map((p) => p.name).join("\u30FB") || "\u907F\u96E3\u306B\u6642\u9593\u304C\u304B\u304B\u308B\u4EBA"}\u30FB${helper}`;
+  const personIndexes = f.people.flatMap((p, i) => p.residence !== "\u5225\u5C45" && (slow.includes(p) || helperNames.includes(p.name)) ? [i] : []);
+  const needsIndexes = f.people.some((p, i) => p.residence !== "\u5225\u5C45" && `\u30FB${earlyWho}\u30FB`.includes(`\u30FB${p.name}\u30FB`) !== personIndexes.includes(i));
   const carry = ["\u85AC\u30FB\u304A\u85AC\u624B\u5E33\uFF08\u5FC5\u8981\u306A\u4EBA\uFF09", "\u643A\u5E2F\u96FB\u8A71", "\u6C34", ...residents.flatMap((p) => p.needs)];
   const bag = [...new Set(carry)].join("\u30FB");
   const where = d.kind === "indoor" ? c.upperRoom || "\u6D78\u6C34\u3057\u306A\u3044\u5C45\u5BA4" : s ? `${s.name}\uFF08\u958B\u8A2D\u30FB\u53D7\u5165\u308C\u30FB\u7D4C\u8DEF\u3092\u78BA\u8A8D\u3057\u3066\u304B\u3089\uFF09\u3002\u5229\u7528\u6761\u4EF6\uFF1A${s.remarks || "\u81EA\u6CBB\u4F53\u306B\u78BA\u8A8D"}` : "\u81EA\u6CBB\u4F53\u306B\u907F\u96E3\u5148\u3092\u78BA\u8A8D\uFF08\u672A\u78BA\u5B9A\uFF09";
   const prefix = d.kind === "check" ? "\u81EA\u6CBB\u4F53\u306E\u5730\u56F3\u30FB\u6307\u793A\u3067\u5371\u967A\u306A\u5834\u6240\u306B\u5F53\u305F\u308B\u5834\u5408\u3001" : "";
   return [
     { id: "before", when: "\u591C\u306B\u306A\u308B\u524D", who: `${names}\u30FB${helper}`, where: "\u81EA\u5B85\u30FB\u96FB\u8A71\u3067\u9023\u7D61", action: "\u60AA\u5929\u5019\u304C\u898B\u8FBC\u307E\u308C\u308B\u65E5\u306F\u3001\u907F\u96E3\u5148\u306E\u958B\u8A2D\u3001\u9053\u306E\u5B89\u5168\u3001\u8FCE\u3048\u3068\u9023\u7D61\u65B9\u6CD5\u3092\u78BA\u8A8D\u3002\u6697\u304F\u306A\u308B\u524D\u306E\u79FB\u52D5\u3092\u76F8\u8AC7\u3059\u308B\u3002", carry: bag },
-    { id: "l3", when: "\u8B66\u6212\u30EC\u30D9\u30EB3 \u9AD8\u9F62\u8005\u7B49\u907F\u96E3", who: `${slow.map((p) => p.name).join("\u30FB") || "\u907F\u96E3\u306B\u6642\u9593\u304C\u304B\u304B\u308B\u4EBA"}\u30FB${helper}`, where, action: prefix + (d.kind === "indoor" ? "\u78BA\u8A8D\u3057\u305F\u6D78\u6C34\u3057\u306A\u3044\u5C45\u5BA4\u3078\u65E9\u3081\u306B\u79FB\u308B\u3002" : "\u6642\u9593\u304C\u304B\u304B\u308B\u4EBA\u3068\u652F\u63F4\u8005\u306F\u3001\u5371\u967A\u306A\u5834\u6240\u304B\u3089\u907F\u96E3\u3059\u308B\u3002\u5225\u5C45\u5BB6\u65CF\u306E\u5230\u7740\u3092\u5F85\u305F\u306A\u3044\u3002"), carry: bag },
+    { id: "l3", when: "\u8B66\u6212\u30EC\u30D9\u30EB3 \u9AD8\u9F62\u8005\u7B49\u907F\u96E3", who: earlyWho, where, action: prefix + (d.kind === "indoor" ? "\u78BA\u8A8D\u3057\u305F\u6D78\u6C34\u3057\u306A\u3044\u5C45\u5BA4\u3078\u65E9\u3081\u306B\u79FB\u308B\u3002" : "\u6642\u9593\u304C\u304B\u304B\u308B\u4EBA\u3068\u652F\u63F4\u8005\u306F\u3001\u5371\u967A\u306A\u5834\u6240\u304B\u3089\u907F\u96E3\u3059\u308B\u3002\u5225\u5C45\u5BB6\u65CF\u306E\u5230\u7740\u3092\u5F85\u305F\u306A\u3044\u3002"), carry: bag, ...needsIndexes ? { personIndexes } : {} },
     { id: "l4", when: "\u8B66\u6212\u30EC\u30D9\u30EB4 \u907F\u96E3\u6307\u793A", who: names, where, action: prefix + "\u5371\u967A\u306A\u5834\u6240\u304B\u3089\u5168\u54E1\u306E\u907F\u96E3\u3092\u5B8C\u4E86\u3059\u308B\u3002\u9023\u7D61\u306E\u5F79\u306F\u5B89\u5426\u3092\u78BA\u8A8D\u3059\u308B\u3002", carry: "\u6301\u3061\u51FA\u3057\u3067\u907F\u96E3\u3092\u9045\u3089\u305B\u306A\u3044" },
     { id: "l5", when: "\u8B66\u6212\u30EC\u30D9\u30EB5 \u7DCA\u6025\u5B89\u5168\u78BA\u4FDD", who: names, where: "\u305D\u306E\u5834\u3067\u5C11\u3057\u3067\u3082\u547D\u304C\u52A9\u304B\u308B\u5834\u6240", action: "\u3053\u3053\u307E\u3067\u5F85\u305F\u306A\u3044\u3002\u5916\u3078\u306E\u79FB\u52D5\u304C\u5371\u967A\u306A\u3068\u304D\u306F\u4E0A\u968E\u3084\u5D16\u304B\u3089\u96E2\u308C\u305F\u90E8\u5C4B\u306A\u3069\u3067\u76F4\u3061\u306B\u547D\u3092\u5B88\u308B\u3002\u5B89\u5168\u3092\u4FDD\u8A3C\u3059\u308B\u884C\u52D5\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002", carry: "\u6301\u3061\u7269\u3088\u308A\u547D\u3092\u512A\u5148" }
   ];

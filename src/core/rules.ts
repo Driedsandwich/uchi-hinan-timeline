@@ -21,7 +21,7 @@ export function decide(h:Hazard[],c:Conditions):Decision{
 }
 export function distanceM(a:Pick<Point,'lat'|'lon'>,b:Pick<Point,'lat'|'lon'>){const r=Math.PI/180;const dlat=(b.lat-a.lat)*r,dlon=(b.lon-a.lon)*r;const t=Math.sin(dlat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dlon/2)**2;return 6371000*2*Math.atan2(Math.sqrt(t),Math.sqrt(Math.max(0,1-t)));}
 export function selectShelters(all:Shelter[],point:Point,required:number[],max=10000){
- const seen=new Set<string>();return all.filter(s=>{const k=`${s.name}:${s.lat}:${s.lon}`;if(seen.has(k))return false;seen.add(k);return required.every(n=>s.disasters.includes(n));}).map(s=>({...s,distanceM:Math.round(distanceM(point,s))})).filter(s=>s.distanceM<=max).sort((a,b)=>a.distanceM-b.distanceM||a.name.localeCompare(b.name)).slice(0,3);
+ const seen=new Set<string>();return all.filter(s=>{if(!required.every(n=>s.disasters.includes(n)))return false;const k=`${s.name}:${s.lat}:${s.lon}`;if(seen.has(k))return false;seen.add(k);return true;}).map(s=>({...s,distanceM:Math.round(distanceM(point,s))})).filter(s=>s.distanceM<=max).sort((a,b)=>a.distanceM-b.distanceM||a.name.localeCompare(b.name)).slice(0,3);
 }
 export function estimate(family:Family,distance:number|null,ready:number):Estimate[]{return family.people.filter(p=>p.residence!=='別居').map(p=>{
  const speed=p.mobility==='杖・歩行器'?0.5:p.mobility==='自力歩行'&&p.ageBand!=='不明'?(p.ageBand==='成人'?1:0.5):null;
@@ -34,14 +34,20 @@ export function leavesEarly(p:Family['people'][number]){return p.ageBand!=='成�
 export function makeRows(f:Family,c:Conditions,d:Decision,s:Shelter|undefined):Row[]{
  const residents=f.people.filter(p=>p.residence!=='別居'),names=residents.map(p=>p.name).join('・')||'家族';
  const slow=residents.filter(leavesEarly);
- const helper=c.supporter.trim()||'支援する人（要確認）';
+ const supporter=c.supporter.trim(),helper=supporter||'支援する人（要確認）';
+ const helperNames=residents.some(p=>p.name===supporter)?[supporter]:supporter.split('・').map(name=>name.trim().replace(/^同居の/,''));
+ const earlyWho=`${slow.map(p=>p.name).join('・')||'避難に時間がかかる人'}・${helper}`;
+ const personIndexes=f.people.flatMap((p,i)=>
+  p.residence!=='別居'&&(slow.includes(p)||helperNames.includes(p.name))?[i]:[]);
+ const needsIndexes=f.people.some((p,i)=>p.residence!=='別居'&&
+  (`・${earlyWho}・`.includes(`・${p.name}・`)!==personIndexes.includes(i)));
  const carry=['薬・お薬手帳（必要な人）','携帯電話','水',...residents.flatMap(p=>p.needs)];
  const bag=[...new Set(carry)].join('・');
  const where=d.kind==='indoor'?(c.upperRoom||'浸水しない居室'):s?`${s.name}（開設・受入れ・経路を確認してから）。利用条件：${s.remarks||'自治体に確認'}`:'自治体に避難先を確認（未確定）';
  const prefix=d.kind==='check'?'自治体の地図・指示で危険な場所に当たる場合、':'';
  return [
   {id:'before',when:'夜になる前',who:`${names}・${helper}`,where:'自宅・電話で連絡',action:'悪天候が見込まれる日は、避難先の開設、道の安全、迎えと連絡方法を確認。暗くなる前の移動を相談する。',carry:bag},
-  {id:'l3',when:'警戒レベル3 高齢者等避難',who:`${slow.map(p=>p.name).join('・')||'避難に時間がかかる人'}・${helper}`,where,action:prefix+(d.kind==='indoor'?'確認した浸水しない居室へ早めに移る。':'時間がかかる人と支援者は、危険な場所から避難する。別居家族の到着を待たない。'),carry:bag},
+  {id:'l3',when:'警戒レベル3 高齢者等避難',who:earlyWho,where,action:prefix+(d.kind==='indoor'?'確認した浸水しない居室へ早めに移る。':'時間がかかる人と支援者は、危険な場所から避難する。別居家族の到着を待たない。'),carry:bag,...(needsIndexes?{personIndexes}:{})},
   {id:'l4',when:'警戒レベル4 避難指示',who:names,where,action:prefix+'危険な場所から全員の避難を完了する。連絡の役は安否を確認する。',carry:'持ち出しで避難を遅らせない'},
   {id:'l5',when:'警戒レベル5 緊急安全確保',who:names,where:'その場で少しでも命が助かる場所',action:'ここまで待たない。外への移動が危険なときは上階や崖から離れた部屋などで直ちに命を守る。安全を保証する行動ではありません。',carry:'持ち物より命を優先'}
  ];
