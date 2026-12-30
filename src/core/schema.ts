@@ -18,6 +18,6 @@ export type Hazard={id:HazardId;name:string;status:'colored'|'uncolored'|'unavai
 export type Shelter={name:string;address:string;remarks:string;lat:number;lon:number;disasters:number[];distanceM:number;source:string};
 export type ShelterResult={candidates:Shelter[];required:number[];sources:string[];failed:number;total:number;checkedAt:string};
 export type Decision={kind:'leave'|'indoor'|'check';title:string;reasons:string[]};
-export type Row={id:string;when:string;who:string;where:string;action:string;carry:string};
+export type Row={id:string;when:string;who:string;where:string;action:string;carry:string;personIndexes?:number[]};
 export type Estimate={name:string;speed:number|null;minutes:number|null;reason:string};
 export type Plan={version:1;createdAt:string;point:Point;family:Family;conditions:Conditions;hazards:Hazard[];shelters:ShelterResult;tsunamiShelters?:ShelterResult;decision:Decision;rows:Row[];estimates:Estimate[];lineText:string;printText:string;wording:'verified-ai'|'template';aiCalls:number;provider:string;warnings:string[]};

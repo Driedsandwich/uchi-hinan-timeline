@@ -4,7 +4,9 @@ import type {Plan, Person} from '../core/schema';
 // This component does not classify people, hazards, or evacuation destinations.
 export function FamilyPromise({plan:p,person}:{plan:Plan;person:Person}){
  const early=(p.rows.find(r=>r.id==='l3')||p.rows[1]);
- const row=p.rows.find(r=>r.id===(('・'+early.who+'・').includes('・'+person.name+'・')?'l3':'l4'))||p.rows[2];
+ const leavesEarly=early.personIndexes?.includes(p.family.people.indexOf(person))
+  ??('・'+early.who+'・').includes('・'+person.name+'・');
+ const row=p.rows.find(r=>r.id===(leavesEarly?'l3':'l4'))||p.rows[2];
  const level=row.id==='l3'?3:4;
  const action=level===4?'避難を完了':p.decision.kind==='indoor'?'居室へ早めに移る':'早めに避難する';
  const long=[...person.name].length>3;

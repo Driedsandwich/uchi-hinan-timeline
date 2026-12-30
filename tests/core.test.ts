@@ -28,6 +28,13 @@ describe('判定の決まり',()=>{
 describe('避難先と時間',()=>{
  const s=(name:string,lat:number,disasters:number[]):Shelter=>({name,lat,lon:139.8,disasters,address:'',remarks:'2階以上',distanceM:0,source:'https://cyberjapandata.gsi.go.jp/test'});
  it('すべての必要な災害に対応する候補を距離順・重複なし',()=>{const all=[s('近いが洪水だけ',35.7001,[1]),s('対応A',35.701,[1,2]),s('対応B',35.702,[1,2]),s('対応A',35.701,[1,2]),s('遠すぎる',36,[1,2])];expect(selectShelters(all,point,[1,2]).map(s=>s.name)).toEqual(['対応A','対応B']);});
+ it('同じ場所の一部対応の記録で、複合災害に対応する記録を落とさない',()=>{
+  const flood=s('公民館',35.701,[1]);
+  const both={...flood,disasters:[1,2],remarks:'3階以上'};
+  for(const records of [[flood,both],[both,flood]]){
+   expect(selectShelters(records,point,[1,2])).toEqual([{...both,distanceM:111}]);
+  }
+ });
  it('緯度1度は約111km',()=>expect(distanceM({lat:0,lon:0},{lat:1,lon:0})).toBeCloseTo(111195,0));
  it('公的GeoJSONのdisasterフラグと利用条件を読む',()=>{const sample=record.records[0];const all=parseShelters(JSON.parse(readFileSync('tests/fixtures/'+sample.shelterFile,'utf8')),sample.shelterSource);expect(all.length).toBeGreaterThan(10);expect(all.every(s=>s.disasters.includes(1))).toBe(true);expect(all.some(s=>s.remarks.length>0)).toBe(true);});
  it('準備20分、道のり1.5倍、杖0.5m/秒なら1000mは70分',()=>expect(estimate(mockExtract('母 82歳 同居 杖をつく。'),1000,20)[0].minutes).toBe(70));
