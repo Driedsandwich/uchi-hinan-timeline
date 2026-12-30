@@ -1,7 +1,10 @@
 import {Fragment,useState} from 'react';
 import type {Family,Person,Conditions} from '../core/schema';
-export function FamilyReview({family,onChange,conditions,onConditions}:{family:Family;onChange:(f:Family)=>void;conditions:Conditions;onConditions:(c:Conditions)=>void}){
+import {FAMILY_LIMIT,unreadSentences} from '../core/reading-limit';
+export function FamilyReview({text,family,onChange,conditions,onConditions}:{text:string;family:Family;onChange:(f:Family)=>void;conditions:Conditions;onConditions:(c:Conditions)=>void}){
  const set=(i:number,key:keyof Person,value:unknown)=>onChange({...family,people:family.people.map((p,j)=>i===j?{...p,[key]:value}:p)});
+ // 読み取った直後の人数で決め、後から人を減らしても知らせを消さない。
+ const [unread]=useState(()=>unreadSentences(text,family));
  const [removed,setRemoved]=useState<{person:Person;index:number}|null>(null);
  const [needsDraft,setNeedsDraft]=useState<{index:number;value:string}|null>(null);
  function changeNeeds(index:number,value:string){
@@ -13,6 +16,7 @@ export function FamilyReview({family,onChange,conditions,onConditions}:{family:F
  const undo=removed&&<div className="undo" role="status"><span>「{removed.person.name||'家族'}」を削除しました</span><button type="button" disabled={family.people.length>=8} onClick={()=>{onChange({...family,people:[...family.people.slice(0,removed.index),removed.person,...family.people.slice(removed.index)]});setRemoved(null);}}>元に戻す</button></div>;
  const options={ageBand:['不明','子ども','成人','高齢'],mobility:['不明','自力歩行','杖・歩行器','車いす','歩行困難'],residence:['不明','同居','別居']};
  return <>
+ {unread&&<div className="error reading-limit" role="alert"><strong>一度に読み取れる家族は{FAMILY_LIMIT}人までです</strong>{unread.length>0?<><p>次の文は読み取っていません。ここに書いた人は、この計画に入りません。</p><ul>{unread.map((s,i)=><li key={i}>{s}</li>)}</ul></>:<p>9人以上を書いた場合、下にいない人はこの計画に入りません。</p>}<p>下の一覧にいない家族がいるときは、その人たちの分をもう1枚作ってください。</p></div>}
  <div className="notice"><strong>家族のことを確かめてください</strong><p>読み取りに違いがあれば、その場で直せます。不明なことは不明のまま進められます。</p>{family.questions.length>0&&<div className="question-list">{family.questions.map((q,i)=><div className="question-card" key={i}><span aria-hidden="true">{i+1}</span><p>{q}</p></div>)}</div>}</div>
  <div className="people">{family.people.map((p,i)=><Fragment key={i}>{removed?.index===i&&undo}<fieldset className="person"><legend>{p.name||`家族 ${i+1}`}{unknowns(p)>0&&<span className="unknown-count">要確認 {unknowns(p)}</span>}</legend>
  <label>呼び名<input value={p.name} maxLength={24} onChange={e=>set(i,'name',e.target.value)}/></label>
